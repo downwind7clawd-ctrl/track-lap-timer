@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>운동장 5바퀴 타이머</title>
+<style>
+  :root {
+    --cream: #faf9f5;
+    --coral: #cc785c;
+    --navy: #181715;
+    --navy-2: #211f1c;
+    --navy-3: #2c2925;
+    --muted: #9a948b;
+    --line: #3a352f;
+    --green: #7fb069;
+    --red: #d9534f;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    background: var(--navy);
+    color: var(--cream);
+    font-family: "SF Mono", "JetBrains Mono", "Fira Code", ui-monospace, Menlo, Consolas, monospace;
+    display: flex;
+    justify-content: center;
+    padding: 24px 16px;
+    -webkit-font-smoothing: antialiased;
+  }
+  .terminal {
+    width: 100%;
+    max-width: 640px;
+    background: var(--navy);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    overflow: hidden;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+    display: flex;
+    flex-direction: column;
+  }
+  .titlebar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 16px;
+    background: var(--navy-2);
+    border-bottom: 1px solid var(--line);
+  }
+  .dot { width: 12px; height: 12px; border-radius: 50%; }
+  .dot.r { background: #ec6a5e; }
+  .dot.y { background: #f4bf4f; }
+  .dot.g { background: #61c554; }
+  .titlebar .path {
+    margin-left: 10px;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .screen { padding: 28px 24px; min-height: 420px; display: flex; flex-direction: column; }
+  h1 {
+    font-size: 18px;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    color: var(--cream);
+    margin-bottom: 4px;
+  }
+  h1 .accent { color: var(--coral); }
+  .sub { color: var(--muted); font-size: 12px; margin-bottom: 22px; }
+  .view { display: none; flex: 1; flex-direction: column; }
+  .view.active { display: flex; }
+
+  .laps-edit { display: flex; flex-direction: column; gap: 10px; margin-bottom: 24px; }
+  .lap-row {
+    display: grid;
+    grid-template-columns: 64px 1fr auto;
+    align-items: center;
+    gap: 12px;
+    background: var(--navy-2);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 10px 14px;
+  }
+  .lap-row .label { color: var(--coral); font-size: 14px; font-weight: 600; }
+  .lap-row input {
+    background: var(--navy);
+    border: 1px solid var(--line);
+    color: var(--cream);
+    font-family: inherit;
+    font-size: 16px;
+    text-align: center;
+    padding: 8px 10px;
+    border-radius: 6px;
+    width: 100%;
+  }
+  .lap-row input:focus { outline: none; border-color: var(--coral); }
+  .lap-row .unit { color: var(--muted); font-size: 12px; }
+
+  .btn {
+    background: var(--coral);
+    color: var(--navy);
+    border: none;
+    font-family: inherit;
+    font-weight: 700;
+    font-size: 15px;
+    padding: 14px 20px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: filter 0.15s ease;
+    letter-spacing: 0.5px;
+  }
+  .btn:hover { filter: brightness(1.08); }
+  .btn:active { filter: brightness(0.95); }
+  .btn.ghost {
+    background: transparent;
+    color: var(--muted);
+    border: 1px solid var(--line);
+  }
+  .btn.ghost:hover { color: var(--cream); border-color: var(--muted); }
+  .btn.block { width: 100%; }
+
+  .run-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin-bottom: 8px;
+  }
+  .run-lap { color: var(--coral); font-size: 14px; font-weight: 600; }
+  .run-target { color: var(--muted); font-size: 12px; }
+  .timer {
+    font-size: 92px;
+    font-weight: 700;
+    text-align: center;
+    letter-spacing: 2px;
+    margin: 18px 0 6px;
+    font-variant-numeric: tabular-nums;
+    color: var(--cream);
+  }
+  .timer.warn { color: var(--coral); }
+  .timer.done { color: var(--green); }
+  .progress {
+    height: 6px;
+    background: var(--navy-3);
+    border-radius: 4px;
+    overflow: hidden;
+    margin: 10px 0 18px;
+  }
+  .progress > span {
+    display: block;
+    height: 100%;
+    background: var(--coral);
+    width: 0%;
+    transition: width 0.2s linear;
+  }
+  .pips { display: flex; gap: 8px; justify-content: center; margin-bottom: 18px; }
+  .pip {
+    width: 26px; height: 6px; border-radius: 3px; background: var(--navy-3);
+  }
+  .pip.done { background: var(--green); }
+  .pip.active { background: var(--coral); }
+  .run-status { text-align: center; color: var(--muted); font-size: 13px; min-height: 18px; margin-bottom: 12px; }
+
+  .result-table { width: 100%; border-collapse: collapse; margin-bottom: 18px; }
+  .result-table th, .result-table td {
+    text-align: left;
+    padding: 10px 8px;
+    border-bottom: 1px solid var(--line);
+    font-size: 14px;
+  }
+  .result-table th { color: var(--muted); font-weight: 600; font-size: 12px; }
+  .result-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .delta.plus { color: var(--green); }
+  .delta.minus { color: var(--red); }
+  .total-row td { font-weight: 700; border-top: 2px solid var(--line); border-bottom: none; }
+  .result-actions { display: flex; gap: 10px; margin-top: auto; }
+  .result-actions .btn { flex: 1; }
+  .toast {
+    position: fixed;
+    bottom: 24px; left: 50%; transform: translateX(-50%);
+    background: var(--navy-2);
+    border: 1px solid var(--coral);
+    color: var(--cream);
+    padding: 10px 18px;
+    border-radius: 8px;
+    font-size: 13px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease;
+  }
+  .toast.show { opacity: 1; }
+  .footer-note { color: var(--muted); font-size: 11px; text-align: center; margin-top: 16px; }
+</style>
+</head>
+<body>
+  <div class="terminal">
+    <div class="titlebar">
+      <span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>
+      <span class="path">~/track-laps/timer — zsh</span>
+    </div>
+
+    <div class="screen">
+      <h1>운동장 <span class="accent">5바퀴</span> 타이머</h1>
+      <div class="sub">각 랩의 목표 시간을 설정하고 시작하세요.</div>
+
+      <section id="view-setup" class="view active">
+        <div class="laps-edit" id="lapsEdit"></div>
+        <button class="btn block" id="startBtn">▶ 시작</button>
+        <div class="footer-note">음성 안내는 브라우저 음성합성(TTS)을 사용합니다.</div>
+      </section>
+
+      <section id="view-run" class="view">
+        <div class="run-header">
+          <span class="run-lap" id="runLap">Lap 1</span>
+          <span class="run-target" id="runTarget">목표 1:20</span>
+        </div>
+        <div class="timer" id="timer">1:20</div>
+        <div class="progress"><span id="progressBar"></span></div>
+        <div class="pips" id="pips"></div>
+        <div class="run-status" id="runStatus"></div>
+        <button class="btn block" id="completeBtn" style="margin-top:auto;">✓ 컴플리트 (다음 랩)</button>
+        <button class="btn ghost block" id="pauseBtn" style="margin-top:10px;">⏸ 일시정지</button>
+      </section>
+
+      <section id="view-result" class="view">
+        <h1 style="font-size:16px;margin-bottom:14px;">🏁 <span class="accent">5바퀴</span> 완주 기록</h1>
+        <table class="result-table" id="resultTable"></table>
+        <div class="result-actions">
+          <button class="btn" id="copyBtn">📋 복사하기</button>
+          <button class="btn ghost" id="againBtn">↻ 다시</button>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+<script>
+const DEFAULT_LAPS = [
+  { name: "Lap 1", target: 80 },
+  { name: "Lap 2", target: 80 },
+  { name: "Lap 3", target: 80 },
+  { name: "Lap 4", target: 120 },
+  { name: "Lap 5", target: 70 },
+];
+
+let laps = DEFAULT_LAPS.map(l => ({ ...l }));
+let current = 0;
+let endTime = 0;
+let remaining = 0;
+let running = false;
+let paused = false;
+let tickId = null;
+let spokenSecond = null;
+let results = [];
+let koVoice = null;
+
+function fmt(sec) {
+  sec = Math.max(0, Math.round(sec));
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return m + ":" + String(s).padStart(2, "0");
+}
+
+function parseTime(str) {
+  str = (str || "").trim();
+  if (str.includes(":")) {
+    const [m, s] = str.split(":");
+    const mm = parseInt(m, 10) || 0;
+    const ss = parseInt(s, 10) || 0;
+    return mm * 60 + ss;
+  }
+  const n = parseInt(str, 10);
+  return isNaN(n) ? 0 : n;
+}
+
+function ensureVoice() {
+  if (!("speechSynthesis" in window)) return;
+  const voices = window.speechSynthesis.getVoices();
+  koVoice = voices.find(v => v.lang && v.lang.toLowerCase().startsWith("ko")) || null;
+  if (!koVoice && voices.length) {
+    window.speechSynthesis.onvoiceschanged = () => {
+      const v = window.speechSynthesis.getVoices();
+      koVoice = v.find(x => x.lang && x.lang.toLowerCase().startsWith("ko")) || v[0] || null;
+    };
+  }
+}
+
+function speak(text) {
+  if (!("speechSynthesis" in window)) return;
+  try {
+    const u = new SpeechSynthesisUtterance(String(text));
+    u.lang = "ko-KR";
+    u.rate = 1.15;
+    if (koVoice) u.voice = koVoice;
+    window.speechSynthesis.speak(u);
+  } catch (e) {}
+}
+
+let audioCtx = null;
+function beep() {
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const o = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    o.frequency.value = 880;
+    o.type = "sine";
+    g.gain.setValueAtTime(0.0001, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.25, audioCtx.currentTime + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.18);
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start();
+    o.stop(audioCtx.currentTime + 0.2);
+  } catch (e) {}
+}
+
+function showToast(msg) {
+  const t = document.getElementById("toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  setTimeout(() => t.classList.remove("show"), 1600);
+}
+
+function renderSetup() {
+  const wrap = document.getElementById("lapsEdit");
+  wrap.innerHTML = "";
+  laps.forEach((lap, i) => {
+    const row = document.createElement("div");
+    row.className = "lap-row";
+    row.innerHTML = `
+      <span class="label">${lap.name}</span>
+      <input type="text" value="${fmt(lap.target)}" data-i="${i}" aria-label="${lap.name} 시간">
+      <span class="unit">분:초</span>`;
+    wrap.appendChild(row);
+  });
+  wrap.querySelectorAll("input").forEach(inp => {
+    inp.addEventListener("change", e => {
+      const i = parseInt(e.target.dataset.i, 10);
+      const t = parseTime(e.target.value);
+      laps[i].target = t > 0 ? t : 1;
+      e.target.value = fmt(laps[i].target);
+    });
+  });
+}
+
+function setView(name) {
+  document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
+  document.getElementById("view-" + name).classList.add("active");
+}
+
+function renderPips() {
+  const pips = document.getElementById("pips");
+  pips.innerHTML = "";
+  laps.forEach((_, i) => {
+    const p = document.createElement("div");
+    p.className = "pip" + (i < current ? " done" : i === current ? " active" : "");
+    pips.appendChild(p);
+  });
+}
+
+function startLap(i) {
+  current = i;
+  remaining = laps[i].target;
+  endTime = Date.now() + remaining * 1000;
+  spokenSecond = null;
+  paused = false;
+  running = true;
+  document.getElementById("runLap").textContent = laps[i].name;
+  document.getElementById("runTarget").textContent = "목표 " + fmt(laps[i].target);
+  document.getElementById("runStatus").textContent = "달리세요!";
+  document.getElementById("pauseBtn").textContent = "⏸ 일시정지";
+  renderPips();
+  updateTimer();
+  clearInterval(tickId);
+  tickId = setInterval(tick, 100);
+}
+
+function updateTimer() {
+  const t = document.getElementById("timer");
+  const bar = document.getElementById("progressBar");
+  const target = laps[current].target;
+  const rem = Math.max(0, remaining);
+  t.textContent = fmt(rem);
+  t.className = "timer" + (rem <= 10 && rem > 0 ? " warn" : "");
+  bar.style.width = (100 - (rem / target) * 100) + "%";
+}
+
+function tick() {
+  if (!running || paused) return;
+  remaining = (endTime - Date.now()) / 1000;
+  if (remaining <= 10 && remaining > 0) {
+    const sec = Math.ceil(remaining);
+    if (sec !== spokenSecond) {
+      spokenSecond = sec;
+      speak(sec);
+      beep();
+    }
+  }
+  if (remaining <= 0) {
+    remaining = 0;
+    updateTimer();
+    if (spokenSecond !== 0) {
+      spokenSecond = 0;
+      speak("0");
+      beep();
+    }
+    document.getElementById("timer").className = "timer done";
+    document.getElementById("runStatus").textContent = "시간 종료! 컴플리트를 눌러 기록하세요.";
+    completeLap(true);
+    return;
+  }
+  updateTimer();
+}
+
+function completeLap(auto) {
+  if (!running) return;
+  running = false;
+  clearInterval(tickId);
+  const target = laps[current].target;
+  const elapsed = Math.min(target, Math.max(0, target - remaining));
+  results.push({ name: laps[current].name, target, actual: Math.round(elapsed) });
+  if (!auto) {
+    speak("컴플리트");
+    showToast(laps[current].name + " 기록 " + fmt(elapsed));
+  }
+  if (current + 1 < laps.length) {
+    setTimeout(() => startLap(current + 1), auto ? 600 : 350);
+  } else {
+    setTimeout(finish, auto ? 600 : 350);
+  }
+}
+
+function finish() {
+  setView("result");
+  const table = document.getElementById("resultTable");
+  let head = `<tr><th>랩</th><th class="num">목표</th><th class="num">기록</th><th class="num">차이</th></tr>`;
+  let totalTarget = 0, totalActual = 0;
+  const rows = results.map(r => {
+    const diff = r.actual - r.target;
+    const cls = diff <= 0 ? "plus" : "minus";
+    const sign = diff === 0 ? "±0" : (diff < 0 ? "-" + fmt(-diff) : "+" + fmt(diff));
+    const note = diff < 0 ? " 단축" : (diff > 0 ? " 초과" : "");
+    totalTarget += r.target;
+    totalActual += r.actual;
+    return `<tr><td>${r.name}</td><td class="num">${fmt(r.target)}</td><td class="num">${fmt(r.actual)}</td><td class="num delta ${cls}">${sign}${note}</td></tr>`;
+  }).join("");
+  const tDiff = totalActual - totalTarget;
+  const tCls = tDiff <= 0 ? "plus" : "minus";
+  const tSign = tDiff === 0 ? "±0" : (tDiff < 0 ? "-" + fmt(-tDiff) : "+" + fmt(tDiff));
+  const tNote = tDiff < 0 ? " 단축" : (tDiff > 0 ? " 초과" : "");
+  const total = `<tr class="total-row"><td>합계</td><td class="num">${fmt(totalTarget)}</td><td class="num">${fmt(totalActual)}</td><td class="num delta ${tCls}">${tSign}${tNote}</td></tr>`;
+  table.innerHTML = head + rows + total;
+}
+
+function buildCopyText() {
+  let lines = ["[운동장 5바퀴 타이머 기록]"];
+  let tt = 0, ta = 0;
+  results.forEach(r => {
+    const d = r.actual - r.target;
+    const s = d === 0 ? "±0" : (d < 0 ? "-" + fmt(-d) : "+" + fmt(d));
+    lines.push(`${r.name}  목표 ${fmt(r.target)} / 기록 ${fmt(r.actual)}  (${s}${d < 0 ? " 단축" : d > 0 ? " 초과" : ""})`);
+    tt += r.target; ta += r.actual;
+  });
+  const td = ta - tt;
+  const ts = td === 0 ? "±0" : (td < 0 ? "-" + fmt(-td) : "+" + fmt(td));
+  lines.push(`합계  목표 ${fmt(tt)} / 기록 ${fmt(ta)}  (${ts}${td < 0 ? " 단축" : td > 0 ? " 초과" : ""})`);
+  return lines.join("\n");
+}
+
+document.getElementById("startBtn").addEventListener("click", () => {
+  ensureVoice();
+  beep();
+  results = [];
+  setView("run");
+  startLap(0);
+});
+
+document.getElementById("completeBtn").addEventListener("click", () => {
+  if (running) completeLap(false);
+});
+
+document.getElementById("pauseBtn").addEventListener("click", () => {
+  if (!running && !paused) return;
+  if (paused) {
+    paused = false;
+    endTime = Date.now() + remaining * 1000;
+    document.getElementById("pauseBtn").textContent = "⏸ 일시정지";
+    document.getElementById("runStatus").textContent = "달리세요!";
+    tickId = setInterval(tick, 100);
+  } else {
+    paused = true;
+    remaining = (endTime - Date.now()) / 1000;
+    clearInterval(tickId);
+    document.getElementById("pauseBtn").textContent = "▶ 재개";
+    document.getElementById("runStatus").textContent = "일시정지됨";
+  }
+});
+
+document.getElementById("copyBtn").addEventListener("click", async () => {
+  const text = buildCopyText();
+  try {
+    await navigator.clipboard.writeText(text);
+    showToast("기록이 클립보드에 복사되었어요!");
+  } catch (e) {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand("copy"); showToast("기록이 복사되었어요!"); }
+    catch (err) { showToast("복사에 실패했어요."); }
+    document.body.removeChild(ta);
+  }
+});
+
+document.getElementById("againBtn").addEventListener("click", () => {
+  results = [];
+  setView("setup");
+  renderSetup();
+});
+
+ensureVoice();
+renderSetup();
+</script>
+</body>
+</html>
