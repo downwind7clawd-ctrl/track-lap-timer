@@ -136,6 +136,7 @@
   }
   .timer.warn { color: var(--coral); }
   .timer.done { color: var(--green); }
+  .timer.overtime { color: var(--red); }
   .progress {
     height: 6px;
     background: var(--navy-3);
@@ -376,54 +377,49 @@ function updateTimer() {
   const t = document.getElementById("timer");
   const bar = document.getElementById("progressBar");
   const target = laps[current].target;
-  const rem = Math.max(0, remaining);
-  t.textContent = fmt(rem);
-  t.className = "timer" + (rem <= 10 && rem > 0 ? " warn" : "");
-  bar.style.width = (100 - (rem / target) * 100) + "%";
+  if (remaining >= 0) {
+    t.textContent = fmt(remaining);
+    t.className = "timer" + (remaining <= 10 && remaining > 0 ? " warn" : "");
+    bar.style.width = (100 - (remaining / target) * 100) + "%";
+  } else {
+    t.textContent = "+" + fmt(-remaining);
+    t.className = "timer overtime";
+    bar.style.width = "100%";
+  }
 }
 
 function tick() {
   if (!running || paused) return;
   remaining = (endTime - Date.now()) / 1000;
-  if (remaining <= 10 && remaining > 0) {
+  if (remaining > 0 && remaining <= 10) {
     const sec = Math.ceil(remaining);
     if (sec !== spokenSecond) {
       spokenSecond = sec;
       speak(sec);
       beep();
     }
-  }
-  if (remaining <= 0) {
-    remaining = 0;
-    updateTimer();
-    if (spokenSecond !== 0) {
-      spokenSecond = 0;
-      speak("0");
-      beep();
-    }
-    document.getElementById("timer").className = "timer done";
-    document.getElementById("runStatus").textContent = "시간 종료! 컴플리트를 눌러 기록하세요.";
-    completeLap(true);
-    return;
+  } else if (remaining <= 0 && spokenSecond !== 0) {
+    spokenSecond = 0;
+    speak("0");
+    beep();
+    document.getElementById("runStatus").textContent = "목표 초과! 컴플리트를 눌러 기록하세요.";
   }
   updateTimer();
 }
 
-function completeLap(auto) {
+function completeLap() {
   if (!running) return;
   running = false;
   clearInterval(tickId);
   const target = laps[current].target;
-  const elapsed = Math.min(target, Math.max(0, target - remaining));
-  results.push({ name: laps[current].name, target, actual: Math.round(elapsed) });
-  if (!auto) {
-    speak("컴플리트");
-    showToast(laps[current].name + " 기록 " + fmt(elapsed));
-  }
+  const elapsed = Math.round(target - remaining);
+  results.push({ name: laps[current].name, target, actual: elapsed });
+  speak("컴플리트");
+  showToast(laps[current].name + " 기록 " + fmt(elapsed));
   if (current + 1 < laps.length) {
-    setTimeout(() => startLap(current + 1), auto ? 600 : 350);
+    setTimeout(() => startLap(current + 1), 350);
   } else {
-    setTimeout(finish, auto ? 600 : 350);
+    setTimeout(finish, 350);
   }
 }
 
@@ -473,7 +469,7 @@ document.getElementById("startBtn").addEventListener("click", () => {
 });
 
 document.getElementById("completeBtn").addEventListener("click", () => {
-  if (running) completeLap(false);
+  if (running) completeLap();
 });
 
 document.getElementById("pauseBtn").addEventListener("click", () => {
