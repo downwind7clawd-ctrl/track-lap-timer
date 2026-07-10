@@ -296,19 +296,91 @@ function speak(text) {
 }
 
 let audioCtx = null;
-function beep() {
+let scheduledBeeps = [];
+function ensureAudio() {
   try {
     if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+  } catch (e) {}
+}
+function beepAt(when) {
+  if (!audioCtx) return;
+  try {
     const o = audioCtx.createOscillator();
     const g = audioCtx.createGain();
     o.frequency.value = 880;
     o.type = "sine";
-    g.gain.setValueAtTime(0.0001, audioCtx.currentTime);
-    g.gain.exponentialRampToValueAtTime(0.25, audioCtx.currentTime + 0.01);
-    g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.18);
+    g.gain.setValueAtTime(0.0001, when);
+    g.gain.exponentialRampToValueAtTime(0.3, when + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, when + 0.18);
     o.connect(g); g.connect(audioCtx.destination);
-    o.start();
-    o.stop(audioCtx.currentTime + 0.2);
+    o.start(when);
+    o.stop(when + 0.2);
+    scheduledBeeps.push(o);
+  } catch (e) {}
+}
+function clearScheduledBeeps() {
+  scheduledBeeps.forEach(o => { try { o.stop(); } catch (e) {} });
+  scheduledBeeps = [];
+}
+function scheduleCountdownBeeps() {
+  clearScheduledBeeps();
+  if (!audioCtx) return;
+  const now = Date.now();
+  for (let sec = 10; sec >= 0; sec--) {
+    const fireEpoch = endTime - sec * 1000;
+    if (fireEpoch > now + 50) {
+      beepAt(audioCtx.currentTime + (fireEpoch - now) / 1000);
+    }
+  }
+}
+function beep() {
+  ensureAudio();
+  if (audioCtx) beepAt(audioCtx.currentTime);
+}
+
+let wakeLock = null;
+async function requestWake() {
+  try { if ("wakeLock" in navigator) wakeLock = await navigator.wakeLock.request("screen"); } catch (e) {}
+}
+function releaseWake() {
+  try { if (wakeLock) { wakeLock.release(); wakeLock = null; } } catch (e) {}
+}
+
+let silentAudio = null, silentUrl = null;
+function makeSilentUrl() {
+  if (silentUrl) return silentUrl;
+  const sr = 8000, dur = 0.2, n = Math.floor(sr * dur);
+  const buf = new ArrayBuffer(44 + n);
+  const dv = new DataView(buf);
+  const ws = (o, s) => { for (let i = 0; i < s.length; i++) dv.setUint8(o + i, s.charCodeAt(i)); };
+  ws(0, "RIFF"); dv.setUint32(4, 36 + n, true); ws(8, "WAVE"); ws(12, "fmt ");
+  dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
+  dv.setUint32(24, sr, true); dv.setUint32(28, sr, true); dv.setUint16(32, 1, true); dv.setUint16(34, 8, true);
+  ws(36, "data"); dv.setUint32(40, n, true);
+  for (let i = 0; i < n; i++) dv.setUint8(44 + i, 128);
+  silentUrl = URL.createObjectURL(new Blob([buf], { type: "audio/wav" }));
+  return silentUrl;
+}
+function startSilentLoop() {
+  try {
+    if (!silentAudio) { silentAudio = new Audio(makeSilentUrl()); silentAudio.loop = true; silentAudio.volume = 0.01; }
+    silentAudio.play().catch(() => {});
+  } catch (e) {}
+}
+function stopSilentLoop() {
+  try { if (silentAudio) silentAudio.pause(); } catch (e) {}
+}
+function setupMediaSession() {
+  if (!("mediaSession" in navigator)) return;
+  try {
+    navigator.mediaSession.metadata = new MediaMetadata({ title: "5바퀴 타이머", artist: "McGuffin" });
+    navigator.mediaSession.setActionHandler("pause", () => {
+      if (running && !paused) document.getElementById("pauseBtn").click();
+    });
+    navigator.mediaSession.setActionHandler("play", () => {
+      if (paused) document.getElementById("pauseBtn").click();
+    });
   } catch (e) {}
 }
 
@@ -370,6 +442,9 @@ function startLap(i) {
   renderPips();
   updateTimer();
   clearInterval(tickId);
+  ensureAudio();
+  scheduleCountdownBeeps();
+  requestWake();
   tickId = setInterval(tick, 100);
 }
 
@@ -396,12 +471,10 @@ function tick() {
     if (sec !== spokenSecond) {
       spokenSecond = sec;
       speak(sec);
-      beep();
     }
   } else if (remaining <= 0 && spokenSecond !== 0) {
     spokenSecond = 0;
     speak("0");
-    beep();
     document.getElementById("runStatus").textContent = "목표 초과! 컴플리트를 눌러 기록하세요.";
   }
   updateTimer();
@@ -411,6 +484,7 @@ function completeLap() {
   if (!running) return;
   running = false;
   clearInterval(tickId);
+  clearScheduledBeeps();
   const target = laps[current].target;
   const elapsed = Math.round(target - remaining);
   results.push({ name: laps[current].name, target, actual: elapsed });
@@ -424,6 +498,8 @@ function completeLap() {
 }
 
 function finish() {
+  releaseWake();
+  stopSilentLoop();
   setView("result");
   const table = document.getElementById("resultTable");
   let head = `<tr><th>랩</th><th class="num">목표</th><th class="num">기록</th><th class="num">차이</th></tr>`;
@@ -462,7 +538,11 @@ function buildCopyText() {
 
 document.getElementById("startBtn").addEventListener("click", () => {
   ensureVoice();
+  ensureAudio();
   beep();
+  requestWake();
+  startSilentLoop();
+  setupMediaSession();
   results = [];
   setView("run");
   startLap(0);
@@ -479,13 +559,25 @@ document.getElementById("pauseBtn").addEventListener("click", () => {
     endTime = Date.now() + remaining * 1000;
     document.getElementById("pauseBtn").textContent = "⏸ 일시정지";
     document.getElementById("runStatus").textContent = "달리세요!";
+    ensureAudio();
+    scheduleCountdownBeeps();
+    requestWake();
     tickId = setInterval(tick, 100);
   } else {
     paused = true;
     remaining = (endTime - Date.now()) / 1000;
     clearInterval(tickId);
+    clearScheduledBeeps();
     document.getElementById("pauseBtn").textContent = "▶ 재개";
     document.getElementById("runStatus").textContent = "일시정지됨";
+  }
+});
+
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && running && !paused) {
+    ensureAudio();
+    scheduleCountdownBeeps();
+    requestWake();
   }
 });
 
