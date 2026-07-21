@@ -471,10 +471,12 @@ function tick() {
 }
 
 function completeLap() {
-  if (!running) return;
+  if (!running || paused) return;
   running = false;
+  paused = false;
   clearInterval(tickId);
   clearScheduledBeeps();
+  remaining = (endTime - Date.now()) / 1000;
   const target = laps[current].target;
   const elapsed = Math.round(target - remaining);
   results.push({ name: laps[current].name, target, actual: elapsed });
@@ -595,6 +597,10 @@ document.getElementById("againBtn").addEventListener("click", () => {
 
 // 키보드 단축키: Space = 컴플리트, P = 일시정지/재개
 document.addEventListener("keydown", e => {
+  const tag = e.target.tagName;
+  const isInput = tag === "INPUT" || tag === "TEXTAREA" || e.target.isContentEditable;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (isInput) return;
   if (e.code === "Space" || e.key === " ") {
     e.preventDefault();
     if (running) completeLap();
