@@ -158,6 +158,8 @@
   .pip.done { background: var(--green); }
   .pip.active { background: var(--coral); }
   .run-status { text-align: center; color: var(--muted); font-size: 13px; min-height: 18px; margin-bottom: 12px; }
+  .key-hint { text-align: center; color: var(--muted); font-size: 11px; margin-top: 8px; opacity: 0.7; }
+  .key-hint kbd { display: inline-block; background: var(--navy-3); border: 1px solid var(--line); border-radius: 3px; padding: 1px 5px; font-family: inherit; font-size: 10px; color: var(--cream); }
 
   .result-table { width: 100%; border-collapse: collapse; margin-bottom: 18px; }
   .result-table th, .result-table td {
@@ -218,6 +220,7 @@
         <div class="run-status" id="runStatus"></div>
         <button class="btn block" id="completeBtn" style="margin-top:auto;">✓ 컴플리트 (다음 랩)</button>
         <button class="btn ghost block" id="pauseBtn" style="margin-top:10px;">⏸ 일시정지</button>
+        <div class="key-hint"><kbd>Space</kbd> 컴플리트 · <kbd>P</kbd> 일시정지</div>
       </section>
 
       <section id="view-result" class="view">
@@ -371,19 +374,6 @@ function startSilentLoop() {
 function stopSilentLoop() {
   try { if (silentAudio) silentAudio.pause(); } catch (e) {}
 }
-function setupMediaSession() {
-  if (!("mediaSession" in navigator)) return;
-  try {
-    navigator.mediaSession.metadata = new MediaMetadata({ title: "5바퀴 타이머", artist: "McGuffin" });
-    navigator.mediaSession.setActionHandler("pause", () => {
-      if (running && !paused) document.getElementById("pauseBtn").click();
-    });
-    navigator.mediaSession.setActionHandler("play", () => {
-      if (paused) document.getElementById("pauseBtn").click();
-    });
-  } catch (e) {}
-}
-
 function showToast(msg) {
   const t = document.getElementById("toast");
   t.textContent = msg;
@@ -602,6 +592,36 @@ document.getElementById("againBtn").addEventListener("click", () => {
   setView("setup");
   renderSetup();
 });
+
+// 키보드 단축키: Space = 컴플리트, P = 일시정지/재개
+document.addEventListener("keydown", e => {
+  if (e.code === "Space" || e.key === " ") {
+    e.preventDefault();
+    if (running) completeLap();
+  }
+  if (e.code === "KeyP" || e.key === "p" || e.key === "P") {
+    e.preventDefault();
+    if (running || paused) document.getElementById("pauseBtn").click();
+  }
+});
+
+// MediaSession: 잠금화면/미디어 컨트롤에서 컴플리트/일시정지 동작
+function setupMediaSession() {
+  if (!("mediaSession" in navigator)) return;
+  try {
+    navigator.mediaSession.metadata = new MediaMetadata({ title: "5바퀴 타이머", artist: "McGuffin" });
+    navigator.mediaSession.setActionHandler("pause", () => {
+      if (running && !paused) document.getElementById("pauseBtn").click();
+    });
+    navigator.mediaSession.setActionHandler("play", () => {
+      if (paused) document.getElementById("pauseBtn").click();
+    });
+    // nexttrack = 컴플리트 (잠금화면에서 다음 곡 버튼 → 컴플리트)
+    navigator.mediaSession.setActionHandler("nexttrack", () => {
+      if (running) completeLap();
+    });
+  } catch (e) {}
+}
 
 ensureVoice();
 renderSetup();
