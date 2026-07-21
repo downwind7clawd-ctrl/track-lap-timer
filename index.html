@@ -190,6 +190,15 @@
   }
   .toast.show { opacity: 1; }
   .footer-note { color: var(--muted); font-size: 11px; text-align: center; margin-top: 16px; }
+
+  @media (max-width: 380px) {
+    .timer { font-size: 64px; letter-spacing: 1px; }
+    .run-header { flex-direction: column; align-items: center; gap: 2px; }
+    .result-table th, .result-table td { padding: 8px 4px; font-size: 12px; }
+    .lap-row { grid-template-columns: 52px 1fr auto; gap: 8px; padding: 8px 10px; }
+    .lap-row .label { font-size: 12px; }
+    .key-hint { font-size: 10px; }
+  }
 </style>
 </head>
 <body>
